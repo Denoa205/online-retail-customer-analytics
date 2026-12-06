@@ -1,0 +1,7 @@
+# Source dataset (download from UCI, see README)
+*.xlsx
+*.csv
+
+# Power BI temporary / lock files
+~$*
+*.pbix.bak
