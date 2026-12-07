@@ -5,3 +5,12 @@
 # Power BI temporary / lock files
 ~$*
 *.pbix.bak
+
+# Local data exports: cleaned transactions and customer-level Power BI exports
+data/
+
+# Database credentials (copy .env.example to .env locally)
+.env
+
+# Aggregated SQL results are versioned (no transaction- or customer-level data)
+!sql/results/*.csv

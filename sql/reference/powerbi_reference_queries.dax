@@ -1,0 +1,167 @@
+// =============================================================================
+// powerbi_reference_queries.dax
+//
+// Purpose : Export the cleaned Fact_Sales table and the Power BI reference
+//           results used by the SQL module.
+// Tool    : DAX Studio connected to OnlineRetail_Dashboard.pbix (open in
+//           Power BI Desktop). Run ONE query at a time with Output = File,
+//           CSV, saved to data/powerbi_export/<file name below>.
+// Notes   : - These queries only READ the model. Nothing in the .pbix changes.
+//           - Dates and decimals are formatted as text with the "en-US" locale
+//             so the CSV files do not depend on Windows regional settings
+//             (for example a comma decimal separator).
+//           - Decimal values use 12 decimal places to keep full precision.
+//           - BLANK results (for example cohort cells that are not yet
+//             observable) stay BLANK and are loaded as NULL in PostgreSQL.
+// =============================================================================
+
+
+// -----------------------------------------------------------------------------
+// Q1 -> fact_sales.csv
+// The Power Query output (10 source columns, one row per retained invoice
+// product line). The DAX calculated columns CohortIndex and Market Group are
+// intentionally excluded: the SQL branch derives its own cohort logic.
+// -----------------------------------------------------------------------------
+EVALUATE
+SELECTCOLUMNS (
+    Fact_Sales,
+    "invoice", Fact_Sales[Invoice],
+    "stock_code", Fact_Sales[StockCode],
+    "description", Fact_Sales[Description],
+    "quantity", Fact_Sales[Quantity],
+    "invoice_date", FORMAT ( Fact_Sales[InvoiceDate], "yyyy-mm-dd hh:nn:ss", "en-US" ),
+    "price", FORMAT ( Fact_Sales[Price], "0.0000", "en-US" ),
+    "customer_id", Fact_Sales[CustomerID],
+    "country", Fact_Sales[Country],
+    "invoice_day", FORMAT ( Fact_Sales[InvoiceDay], "yyyy-mm-dd", "en-US" ),
+    "revenue", FORMAT ( Fact_Sales[Revenue], "0.0000", "en-US" )
+)
+
+
+// -----------------------------------------------------------------------------
+// Q2 -> kpi_reference.csv
+// Headline KPIs in long format (kpi_name, kpi_value) at full precision, plus
+// the RFM percentile thresholds computed by PERCENTILE.INC.
+// "excl_first" applies the same filter as deselecting the first cohort month
+// in the Cohort Month slicer; the first cohort is derived, not typed.
+// -----------------------------------------------------------------------------
+DEFINE
+    VAR FirstCohortMonth =
+        FORMAT ( MIN ( Dim_Customer[FirstPurchaseDate] ), "yyyy-mm", "en-US" )
+    VAR ExcludeFirstCohort =
+        FILTER ( ALL ( Dim_Customer[CohortMonth] ), Dim_Customer[CohortMonth] <> FirstCohortMonth )
+EVALUATE
+UNION (
+    ROW ( "kpi_name", "fact_rows",                    "kpi_value", FORMAT ( COUNTROWS ( Fact_Sales ), "0", "en-US" ) ),
+    ROW ( "kpi_name", "dim_customer_rows",            "kpi_value", FORMAT ( COUNTROWS ( Dim_Customer ), "0", "en-US" ) ),
+    ROW ( "kpi_name", "total_customers",              "kpi_value", FORMAT ( [M_TotalCustomers], "0", "en-US" ) ),
+    ROW ( "kpi_name", "total_orders",                 "kpi_value", FORMAT ( [M_TotalOrders], "0", "en-US" ) ),
+    ROW ( "kpi_name", "total_revenue",                "kpi_value", FORMAT ( [M_TotalRevenue], "0.000000000000", "en-US" ) ),
+    ROW ( "kpi_name", "repeat_customer_rate",         "kpi_value", FORMAT ( [M_RepeatCustomerRate], "0.000000000000", "en-US" ) ),
+    ROW ( "kpi_name", "champions_customer_share",     "kpi_value", FORMAT ( CALCULATE ( [M_Customer%], Dim_Customer[Segment] = "Champions" ), "0.000000000000", "en-US" ) ),
+    ROW ( "kpi_name", "champions_revenue_share",      "kpi_value", FORMAT ( CALCULATE ( [M_Revenue%], Dim_Customer[Segment] = "Champions" ), "0.000000000000", "en-US" ) ),
+    ROW ( "kpi_name", "at_risk_customers",            "kpi_value", FORMAT ( [M_AtRiskCustomers], "0", "en-US" ) ),
+    ROW ( "kpi_name", "at_risk_historical_value",     "kpi_value", FORMAT ( [M_AtRiskHistoricalValue], "0.000000000000", "en-US" ) ),
+    ROW ( "kpi_name", "high_value_at_risk_customers", "kpi_value", FORMAT ( [M_SelectedHigh-valueAtRisk], "0", "en-US" ) ),
+    ROW ( "kpi_name", "retention_m1_all",             "kpi_value", FORMAT ( [M_RetentionM1], "0.000000000000", "en-US" ) ),
+    ROW ( "kpi_name", "retention_m3_all",             "kpi_value", FORMAT ( [M_RetentionM3], "0.000000000000", "en-US" ) ),
+    ROW ( "kpi_name", "retention_m6_all",             "kpi_value", FORMAT ( [M_RetentionM6], "0.000000000000", "en-US" ) ),
+    ROW ( "kpi_name", "retention_m12_all",            "kpi_value", FORMAT ( [M_RetentionM12], "0.000000000000", "en-US" ) ),
+    ROW ( "kpi_name", "retention_m1_excl_first",      "kpi_value", FORMAT ( CALCULATE ( [M_RetentionM1], ExcludeFirstCohort ), "0.000000000000", "en-US" ) ),
+    ROW ( "kpi_name", "retention_m3_excl_first",      "kpi_value", FORMAT ( CALCULATE ( [M_RetentionM3], ExcludeFirstCohort ), "0.000000000000", "en-US" ) ),
+    ROW ( "kpi_name", "retention_m6_excl_first",      "kpi_value", FORMAT ( CALCULATE ( [M_RetentionM6], ExcludeFirstCohort ), "0.000000000000", "en-US" ) ),
+    ROW ( "kpi_name", "retention_m12_excl_first",     "kpi_value", FORMAT ( CALCULATE ( [M_RetentionM12], ExcludeFirstCohort ), "0.000000000000", "en-US" ) ),
+    ROW ( "kpi_name", "recency_p20",                  "kpi_value", FORMAT ( PERCENTILE.INC ( Dim_Customer[Recency], 0.2 ), "0.000000000000", "en-US" ) ),
+    ROW ( "kpi_name", "recency_p40",                  "kpi_value", FORMAT ( PERCENTILE.INC ( Dim_Customer[Recency], 0.4 ), "0.000000000000", "en-US" ) ),
+    ROW ( "kpi_name", "recency_p60",                  "kpi_value", FORMAT ( PERCENTILE.INC ( Dim_Customer[Recency], 0.6 ), "0.000000000000", "en-US" ) ),
+    ROW ( "kpi_name", "recency_p80",                  "kpi_value", FORMAT ( PERCENTILE.INC ( Dim_Customer[Recency], 0.8 ), "0.000000000000", "en-US" ) ),
+    ROW ( "kpi_name", "frequency_p20",                "kpi_value", FORMAT ( PERCENTILE.INC ( Dim_Customer[Frequency], 0.2 ), "0.000000000000", "en-US" ) ),
+    ROW ( "kpi_name", "frequency_p40",                "kpi_value", FORMAT ( PERCENTILE.INC ( Dim_Customer[Frequency], 0.4 ), "0.000000000000", "en-US" ) ),
+    ROW ( "kpi_name", "frequency_p60",                "kpi_value", FORMAT ( PERCENTILE.INC ( Dim_Customer[Frequency], 0.6 ), "0.000000000000", "en-US" ) ),
+    ROW ( "kpi_name", "frequency_p80",                "kpi_value", FORMAT ( PERCENTILE.INC ( Dim_Customer[Frequency], 0.8 ), "0.000000000000", "en-US" ) ),
+    ROW ( "kpi_name", "monetary_p20",                 "kpi_value", FORMAT ( PERCENTILE.INC ( Dim_Customer[Monetary], 0.2 ), "0.000000000000", "en-US" ) ),
+    ROW ( "kpi_name", "monetary_p40",                 "kpi_value", FORMAT ( PERCENTILE.INC ( Dim_Customer[Monetary], 0.4 ), "0.000000000000", "en-US" ) ),
+    ROW ( "kpi_name", "monetary_p60",                 "kpi_value", FORMAT ( PERCENTILE.INC ( Dim_Customer[Monetary], 0.6 ), "0.000000000000", "en-US" ) ),
+    ROW ( "kpi_name", "monetary_p80",                 "kpi_value", FORMAT ( PERCENTILE.INC ( Dim_Customer[Monetary], 0.8 ), "0.000000000000", "en-US" ) )
+)
+
+
+// -----------------------------------------------------------------------------
+// Q3 -> customer_rfm.csv   (customer-level: stays local, never versioned)
+// Dim_Customer as computed by Power Query + DAX calculated columns.
+// -----------------------------------------------------------------------------
+EVALUATE
+SELECTCOLUMNS (
+    Dim_Customer,
+    "customer_id", Dim_Customer[CustomerID],
+    "first_purchase_date", FORMAT ( Dim_Customer[FirstPurchaseDate], "yyyy-mm-dd", "en-US" ),
+    "last_purchase_date", FORMAT ( Dim_Customer[LastPurchaseDate], "yyyy-mm-dd", "en-US" ),
+    "recency", Dim_Customer[Recency],
+    "frequency", Dim_Customer[Frequency],
+    "monetary", FORMAT ( Dim_Customer[Monetary], "0.0000", "en-US" ),
+    "r_score", Dim_Customer[R_Score],
+    "f_score", Dim_Customer[F_Score],
+    "m_score", Dim_Customer[M_Score],
+    "segment", Dim_Customer[Segment],
+    "cohort_month", Dim_Customer[CohortMonth]
+)
+ORDER BY [customer_id]
+
+
+// -----------------------------------------------------------------------------
+// Q4 -> segment_summary.csv
+// One row per RFM segment, using the same measures as the RFM report page.
+// -----------------------------------------------------------------------------
+EVALUATE
+ADDCOLUMNS (
+    VALUES ( Dim_Customer[Segment] ),
+    "customers", [M_TotalCustomers],
+    "customer_share", FORMAT ( [M_Customer%], "0.000000000000", "en-US" ),
+    "revenue", FORMAT ( [M_TotalRevenue], "0.000000000000", "en-US" ),
+    "revenue_share", FORMAT ( [M_Revenue%], "0.000000000000", "en-US" ),
+    "avg_recency", FORMAT ( [M_AvgRecency], "0.000000000000", "en-US" ),
+    "avg_frequency", FORMAT ( [M_AvgFrequency], "0.000000000000", "en-US" ),
+    "avg_monetary", FORMAT ( [M_AvgMonetary], "0.000000000000", "en-US" ),
+    "high_value_at_risk", [M_SelectedHigh-valueAtRisk]
+)
+ORDER BY Dim_Customer[Segment]
+
+
+// -----------------------------------------------------------------------------
+// Q5 -> cohort_cells.csv
+// Every cohort month x month offset (0-12) cell of the cohort matrix.
+// Cells that are not yet fully observable return BLANK (not 0).
+// -----------------------------------------------------------------------------
+EVALUATE
+ADDCOLUMNS (
+    CROSSJOIN ( VALUES ( Dim_Customer[CohortMonth] ), VALUES ( Dim_CohortAge[MonthOffset] ) ),
+    "eligible_customers", [M_CohortEligibleCustomers],
+    "active_customers", [M_CohortActiveCustomers],
+    "retention_rate",
+        VAR RetentionRate = [M_Retention%]
+        RETURN IF ( ISBLANK ( RetentionRate ), BLANK (), FORMAT ( RetentionRate, "0.000000000000", "en-US" ) )
+)
+ORDER BY Dim_Customer[CohortMonth], Dim_CohortAge[MonthOffset]
+
+
+// -----------------------------------------------------------------------------
+// Q6 -> weighted_retention.csv
+// Weighted retention per month offset for all eligible cohorts and with the
+// first observed cohort excluded (same logic as the Cohort Month slicer).
+// -----------------------------------------------------------------------------
+DEFINE
+    VAR FirstCohortMonth =
+        FORMAT ( MIN ( Dim_Customer[FirstPurchaseDate] ), "yyyy-mm", "en-US" )
+    VAR ExcludeFirstCohort =
+        FILTER ( ALL ( Dim_Customer[CohortMonth] ), Dim_Customer[CohortMonth] <> FirstCohortMonth )
+EVALUATE
+ADDCOLUMNS (
+    VALUES ( Dim_CohortAge[MonthOffset] ),
+    "eligible_all", [M_CohortEligibleCustomers],
+    "active_all", [M_CohortActiveCustomers],
+    "retention_all", FORMAT ( [M_Retention%], "0.000000000000", "en-US" ),
+    "eligible_excl_first", CALCULATE ( [M_CohortEligibleCustomers], ExcludeFirstCohort ),
+    "active_excl_first", CALCULATE ( [M_CohortActiveCustomers], ExcludeFirstCohort ),
+    "retention_excl_first", FORMAT ( CALCULATE ( [M_Retention%], ExcludeFirstCohort ), "0.000000000000", "en-US" )
+)
+ORDER BY Dim_CohortAge[MonthOffset]

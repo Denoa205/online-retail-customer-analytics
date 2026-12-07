@@ -1,0 +1,21 @@
+section,kpi,power_bi_result,sql_result,difference,status,explanation
+Headline KPI,Raw transaction rows,,,,OUT OF SQL SCOPE (UPSTREAM),"Counted in Power Query before cleaning (README: 1,067,371). Staging queries are not loaded into the model and the SQL branch starts from the cleaned export, so this step is upstream of SQL."
+Headline KPI,Cleaned transaction rows,776575,776575,0,MATCH,"COUNT(*) of retail.fact_sales vs COUNTROWS(Fact_Sales). Same cleaned source: confirms a complete import, not an independent check of the cleaning."
+Headline KPI,Total customers,5852,5852,0,MATCH,COUNT(DISTINCT customer_id) vs M_TotalCustomers.
+Headline KPI,Gross product revenue (GBP),16822914.77,16822914.77,0,MATCH,"SUM(revenue) in NUMERIC(19,4) vs M_TotalRevenue (fixed decimal). Exact comparison."
+Headline KPI,Champions share of customers,0.238380041012,0.238380041012,0,MATCH,Segment customers / all customers (SUM() OVER ()) vs M_Customer%. Rate compared within 1e-9.
+Headline KPI,Champions revenue contribution,0.695853588991,0.695853588991,0,MATCH,Segment revenue / total revenue (SUM() OVER ()) vs M_Revenue%. Rate compared within 1e-9.
+Headline KPI,High-value At Risk customers,323,323,0,MATCH,Segment = At Risk and M score >= 4 vs M_SelectedHigh-valueAtRisk with no slicer applied.
+Headline KPI,Weighted M1 retention,0.233445766022,0.233445766022,0,MATCH,SUM(active) / SUM(eligible) over cohorts whose month 1 is fully observed vs M_RetentionM1.
+Headline KPI,Weighted M1 retention excluding first cohort,0.209739427595,0.209739427595,0,MATCH,Same as M1 with the first observed cohort (2009-12) excluded vs M_RetentionM1 with that cohort deselected.
+Cohort retention,Weighted M3 retention,0.249808575804,0.249808575804,0,MATCH,Weighted rate at month 3 vs M_RetentionM3.
+Cohort retention,Weighted M6 retention,0.221678891606,0.221678891606,0,MATCH,Weighted rate at month 6 vs M_RetentionM6.
+Cohort retention,Weighted M12 retention,0.227412125501,0.227412125501,0,MATCH,Weighted rate at month 12 vs M_RetentionM12.
+Cohort retention,Weighted M3 retention excluding first cohort,0.210858881348,0.210858881348,0,MATCH,Weighted rate at month 3 without the first cohort.
+Cohort retention,Weighted M6 retention excluding first cohort,0.184483194339,0.184483194339,0,MATCH,Weighted rate at month 6 without the first cohort.
+Cohort retention,Weighted M12 retention excluding first cohort,0.184306569343,0.184306569343,0,MATCH,Weighted rate at month 12 without the first cohort.
+Detailed check,Customer-level RFM (all customers),5852,5852,0,MATCH,"Items = customers. Full outer join on customer_id; a customer matches when first/last purchase date, recency, frequency, monetary, R/F/M scores, segment and cohort month are all equal."
+Detailed check,Segment summary (6 segments x 8 measures),48,48,0,MATCH,"Items = segment measures. Counts and revenue exact; shares and averages within 1e-9; average monetary at 4 dp because DAX AVERAGE over a fixed-decimal column returns a fixed-decimal (4 dp) value, while SQL AVG keeps full precision."
+Detailed check,"RFM percentile thresholds (R, F, M x 20/40/60/80)",12,12,0,MATCH,Items = thresholds. PERCENTILE_CONT and PERCENTILE.INC both interpolate at rank p*(n-1)+1; compared within 1e-9 because PERCENTILE_CONT returns double precision.
+Detailed check,Cohort matrix cells (cohorts x months 0-12),325,325,0,MATCH,"Items = cells. Eligible and active counts equal, NULL (not observable) on both sides for the same cells, and rates within 1e-9."
+Detailed check,Weighted retention curve (months 0-12 x 2 variants),26,26,0,MATCH,"Items = month index x variant (all cohorts, excluding first cohort). Counts equal and rates within 1e-9."
